@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Расписание рейсов · Airline API</title>
+    <link rel="stylesheet" href="style.css" />
+    <script defer src="app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap bar">
+        <strong
+          ><svg viewBox="0 0 42 32" width="39" aria-hidden="true">
+            <path fill="#165bf3" d="M0 29 29 2H41L30 29H20L28 13 12 29Z" /></svg
+          >Airline API</strong
+        >
+        <button id="bookings">
+          <svg viewBox="0 0 24 24" width="21" aria-hidden="true">
+            <path
+              d="M2 5h20v4a3 3 0 0 0 0 6v4H2v-4a3 3 0 0 0 0-6ZM15 5v3m0 2v4m0 2v3"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+            />
+          </svg>
+          Мои брони <b id="total">0</b>
+        </button>
+      </div>
+    </header>
+    <main>
+      <section class="sky">
+        <div class="wrap">
+          <h1>
+            <span id="from">Москва</span>
+            <button
+              id="swap"
+              aria-label="Поменять города местами"
+              title="Поменять города местами"
+            >
+              <svg width="37" viewBox="0 0 40 30" aria-hidden="true">
+                <path
+                  d="M3 9h33l-7-7m8 19H4l7 7"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="3"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </button>
+            <span id="to">Сочи</span>
+          </h1>
+          <div class="date">
+            <button id="prev" aria-label="На день раньше">‹</button>
+            <span id="day"></span>
+            <button id="next" aria-label="На день позже">›</button>
+          </div>
+        </div>
+      </section>
+      <div class="wrap workspace">
+        <section>
+          <div class="bar">
+            <h2>Прямые рейсы</h2>
+            <small>Время московское</small>
+          </div>
+          <fieldset id="flights" aria-label="Выберите рейс"></fieldset>
+        </section>
+        <section id="panel">
+          <div class="bar">
+            <h2>Выбор места</h2>
+            <span id="number"></span>
+          </div>
+          <fieldset id="seats" aria-label="Номер места"></fieldset>
+          <div class="legend">
+            <span>Свободно</span><span>Занято</span><span>Выбрано</span>
+          </div>
+          <button id="reserve"></button>
+        </section>
+      </div>
+    </main>
+    <footer class="wrap bar">
+      <small
+        >Учебное расписание. Брони сохраняются только в вашем браузере.</small
+      >
+      <nav>
+        <a href="api.html">Swagger UI</a
+        ><a href="https://github.com/Kom1sh/airline-api">Код на GitHub ↗</a>
+      </nav>
+    </footer>
+    <dialog id="bookingDialog" aria-labelledby="modalHeading">
+      <div class="bar">
+        <h2 id="modalHeading">Мои брони</h2>
+        <button id="close" aria-label="Закрыть">×</button>
+      </div>
+      <div id="list"></div>
+    </dialog>
+  </body>
+</html>

@@ -1,0 +1,18 @@
+<svg viewBox="0 0 760 220" xmlns="http://www.w3.org/2000/svg">
+<defs>
+ <linearGradient id="fade"><stop stop-color="#edf6ff"/><stop offset=".35" stop-color="#edf6ff" stop-opacity="0"/></linearGradient>
+ <path id="plane" d="M0 -3 13 -4 -6 -27 1 -27 28 -5 43 -4Q60 0 43 4L28 5 1 27 -6 27 13 4 0 3 -9 12 -14 12 -10 0 -14 -12 -9 -12Z"/>
+</defs>
+<circle fill="white" cx="555" cy="111" r="73"/>
+<path d="M0 190 135 137 167 140 270 87 300 92 349 64 422 110 490 117 576 154 642 90 712 79 760 50V220H0" fill="#c6dfff"/>
+<path d="M188 129 270 87 300 92 349 64 422 110 357 87 372 103 330 88 298 108 270 98Z" fill="white"/>
+<path d="M0 170 114 154 210 174 376 105 478 150 571 169 670 95 760 87V220H0" fill="#93bff7"/>
+<path d="M0 151 172 149 322 181 458 162 558 184H760V220H0" fill="#619dea"/>
+<path d="M0 183H760V220H0" fill="#c7e2ff"/>
+<path d="M350 220 551 190 658 142 740 102 760 98V220" fill="#437fcf"/>
+<path d="M517 220 660 182 722 141 760 134V220" fill="#255da7"/>
+<path d="M70 205h178m14 0h32m31-15h117m25 0h14m-265 4h50m103 16h31" stroke="#fff" stroke-width="2"/>
+<path d="M22 106Q112 30 377 45" stroke="#4987e3" stroke-width="1.7" fill="none" stroke-dasharray="6 6"/>
+<use href="#plane" transform="translate(405 44) rotate(-8) scale(.93)" fill="#165bf3"/>
+<path fill="url(#fade)" d="M0 0H760V220H0Z"/>
+</svg>

@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Документация · Airline API</title>
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui.css"
+    />
+    <style>
+      body {
+        margin: 0;
+        font:
+          16px/1.5 system-ui,
+          sans-serif;
+        color: #172338;
+      }
+      header {
+        background: #edf5ff;
+        padding: 18px max(20px, (100% - 1420px)/2);
+      }
+      a {
+        color: #1349ba;
+        font-weight: 600;
+      }
+      header a {
+        display: inline-block;
+        margin-right: 24px;
+      }
+      header p {
+        margin: 10px 0 0;
+      }
+      .swagger-ui .auth-wrapper,
+      .swagger-ui .authorization__btn {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <a href="./">← Выбор рейса</a>
+      <a href="openapi.json">OpenAPI JSON</a>
+      <a href="https://github.com/Kom1sh/airline-api#запуск">Запуск API</a>
+      <p>
+        Здесь можно посмотреть методы, параметры и ответы. Для отправки запросов
+        запустите проект и откройте /docs.
+      </p>
+    </header>
+    <div id="swagger-ui"></div>
+    <script src="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui-bundle.js"></script>
+    <script>
+      SwaggerUIBundle({
+        url: "./openapi.json",
+        dom_id: "#swagger-ui",
+        deepLinking: true,
+        supportedSubmitMethods: [],
+        validatorUrl: null,
+        // В опубликованной копии не запрашиваем логин и токены.
+        onComplete() {
+          document.querySelector(".info .description")?.remove();
+        },
+      });
+    </script>
+  </body>
+</html>
