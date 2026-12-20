@@ -1,0 +1,52 @@
+x-app: &app
+  env_file: .env
+  environment:
+    DATABASE_URL: postgresql+asyncpg://airline:${POSTGRES_PASSWORD:?run make init}@db:5432/airline
+  depends_on:
+    db:
+      condition: service_healthy
+    minio:
+      condition: service_healthy
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: airline
+      POSTGRES_USER: airline
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U airline -d airline"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  minio:
+    image: bitnamilegacy/minio@sha256:451fe6858cb770cc9d0e77ba811ce287420f781c7c1b806a386f6896471a349c
+    entrypoint: ["minio"]
+    command: server /bitnami/minio/data
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY}
+    volumes:
+      - objects:/bitnami/minio/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:9000/minio/health/ready"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+  api:
+    <<: *app
+    build: .
+    ports:
+      - "127.0.0.1:8000:8000"
+  tests:
+    <<: *app
+    profiles: [test]
+    build:
+      context: .
+      target: test
+volumes:
+  pgdata:
+  objects:
