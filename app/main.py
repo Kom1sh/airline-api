@@ -12,10 +12,12 @@ from sqlalchemy.exc import IntegrityError
 from starlette.exceptions import HTTPException
 
 from app.config import settings
-from app.dependencies import storage
+from app.dependencies import file_queue, storage
 from app.errors import ApiError
 from app.repositories.database import engine, init_db
 from app.routes import auth, catalog, travel
+from app.schemas import ErrorDetails, ErrorResponse
+from app.services.files import PassFiles
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -24,7 +26,9 @@ logger = logging.getLogger("uvicorn.error")
 async def lifespan(app: FastAPI):
     try:
         await init_db()
-        await storage(settings()).prepare()
+        s3 = storage(settings())
+        await s3.prepare()
+        await PassFiles(s3, file_queue()).cleanup()
         async with httpx.AsyncClient(timeout=6) as client:
             app.state.client = client
             yield
@@ -36,6 +40,10 @@ app = FastAPI(
     title="Airline API",
     version="1.0.0",
     lifespan=lifespan,
+    responses={
+        422: {"model": ErrorResponse, "description": "Ошибка валидации запроса"},
+        "default": {"model": ErrorResponse, "description": "Ошибка API"},
+    },
     description="Зарегистрируйтесь, выполните login и вставьте access_token в Authorize.",
 )
 app.include_router(auth.router)
@@ -44,11 +52,12 @@ app.include_router(travel.router)
 
 
 def error(request: Request, status: int, code: str, message: str, fields=None):
+    body = ErrorResponse(
+        error=ErrorDetails(code=code, message=message, fields=fields or []),
+        request_id=request.state.request_id,
+    )
     return JSONResponse(
-        {
-            "error": {"code": code, "message": message, "fields": fields or []},
-            "request_id": request.state.request_id,
-        },
+        body.model_dump(),
         status_code=status,
         headers={"WWW-Authenticate": "Bearer"} if status == 401 else None,
     )
@@ -84,12 +93,37 @@ async def validation_error(request: Request, exc: RequestValidationError):
     return error(request, 422, "validation", "Проверьте параметры запроса", fields)
 
 
+# Middleware, добавленный последним, получает запрос первым.
+# Логирование должно видеть и OPTIONS, которые CORS обрабатывает до роутов.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings().cors_origins,
+    allow_methods=["GET", "POST", "PUT", "DELETE"],
+    allow_headers=["Authorization", "Content-Type"],
+    expose_headers=["X-Request-ID"],
+)
+
+
 @app.middleware("http")
 async def request_log(request: Request, call_next):
     request.state.request_id = uuid4().hex
     start = perf_counter()
     try:
         response = await call_next(request)
+        if (
+            request.method == "OPTIONS"
+            and response.status_code == 400
+            and "origin" in request.headers
+            and "access-control-request-method" in request.headers
+        ):
+            # Сохраняем решение CORSMiddleware о доступе при замене текста на JSON.
+            denied = error(
+                request, 400, "cors_denied", "Запрос отклонён правилами CORS"
+            )
+            for name, value in response.headers.items():
+                if name.startswith("access-control-") or name == "vary":
+                    denied.headers[name] = value
+            response = denied
     except Exception as exc:  # noqa: BLE001 - последний обработчик для непредвиденных ошибок
         logger.error(
             "request_id=%s exception=%s", request.state.request_id, type(exc).__name__
@@ -105,12 +139,3 @@ async def request_log(request: Request, call_next):
         (perf_counter() - start) * 1000,
     )
     return response
-
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=settings().cors_origins,
-    allow_methods=["GET", "POST", "PUT", "DELETE"],
-    allow_headers=["Authorization", "Content-Type"],
-    expose_headers=["X-Request-ID"],
-)

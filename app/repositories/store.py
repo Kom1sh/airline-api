@@ -4,7 +4,7 @@ from typing import Generic, TypeVar
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Airport, Base, Booking, Flight, Passenger, User
+from app.models import Airport, Base, Booking, Flight, Passenger, PendingDeletion, User
 from app.schemas import FlightSearch, Page
 
 T = TypeVar("T", bound=Base)
@@ -144,3 +144,9 @@ class Bookings(Repository[Booking]):
             )
             is not None
         )
+
+    def detach_pdf(self, booking: Booking):
+        # Если транзакция откатится, запись об удалении тоже исчезнет.
+        if booking.pdf_key:
+            self.db.add(PendingDeletion(key=booking.pdf_key))
+            booking.pdf_key = None

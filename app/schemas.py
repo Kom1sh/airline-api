@@ -134,3 +134,19 @@ class Weather(BaseModel):
 class FileInfo(BaseModel):
     booking_id: int
     size: int
+
+
+class FieldError(BaseModel):
+    field: str
+    message: str
+
+
+class ErrorDetails(BaseModel):
+    code: str
+    message: str
+    fields: list[FieldError]
+
+
+class ErrorResponse(BaseModel):
+    error: ErrorDetails
+    request_id: str

@@ -64,3 +64,10 @@ class Booking(Base):
     passenger_id: Mapped[int] = mapped_column(ForeignKey("passengers.id"), index=True)
     seat: Mapped[int]
     pdf_key: Mapped[str | None]
+
+
+class PendingDeletion(Base):
+    """Файлы, которые нужно удалить после фиксации изменений в БД."""
+
+    __tablename__ = "pending_deletions"
+    key: Mapped[str] = mapped_column(primary_key=True)

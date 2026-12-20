@@ -1,14 +1,13 @@
 from datetime import UTC, datetime
-from uuid import uuid4
 
 from fastapi import UploadFile
 
-from app.adapters.storage import S3Storage
 from app.errors import ApiError, Conflict, NotFound
 from app.models import Booking, Flight, Passenger
 from app.repositories.store import Bookings, Passengers
 from app.schemas import BookingData, FileInfo, Page, PassengerData
 from app.services.catalog import Catalog
+from app.services.files import PassFiles
 
 PDF_LIMIT = 5 * 1024 * 1024
 
@@ -20,13 +19,13 @@ class Travel:
         passengers: Passengers,
         bookings: Bookings,
         catalog: Catalog,
-        storage: S3Storage,
+        files: PassFiles,
     ):
         self.owner = owner
         self.passengers = passengers
         self.bookings = bookings
         self.catalog = catalog
-        self.storage = storage
+        self.files = files
 
     async def list_passengers(self, page: Page):
         return await self.passengers.list(page, self.owner)
@@ -88,8 +87,8 @@ class Travel:
 
         # На старом талоне указан прежний номер кресла.
         if booking.pdf_key and booking.seat != data.seat:
-            await self.storage.remove(booking.pdf_key)
-            booking.pdf_key = None
+            self.bookings.detach_pdf(booking)
+            self.files.changed = True
         booking.flight_id = data.flight_id
         booking.passenger_id = data.passenger_id
         booking.seat = data.seat
@@ -98,7 +97,8 @@ class Travel:
     async def cancel(self, pk: int):
         booking = await self.booking(pk, lock=True)
         if booking.pdf_key:
-            await self.storage.remove(booking.pdf_key)
+            self.bookings.detach_pdf(booking)
+            self.files.changed = True
         await self.bookings.delete(booking)
 
     async def upload(self, pk: int, file: UploadFile):
@@ -113,8 +113,8 @@ class Travel:
             or not data.rstrip().endswith(b"%%EOF")
         ):
             raise ApiError(415, "invalid_pdf", "Нужен файл PDF")
-        key = booking.pdf_key or f"passes/{uuid4().hex}.pdf"
-        await self.storage.put(key, data)
+        key = await self.files.upload(data)
+        self.bookings.detach_pdf(booking)
         booking.pdf_key = key
         await self.bookings.save(booking)
         return FileInfo(booking_id=pk, size=len(data))
@@ -123,4 +123,4 @@ class Travel:
         booking = await self.booking(pk)
         if not booking.pdf_key:
             raise NotFound("boarding_pass")
-        return await self.storage.read(booking.pdf_key)
+        return await self.files.storage.read(booking.pdf_key)
