@@ -5,7 +5,7 @@ from fastapi import UploadFile
 
 from app.adapters.storage import S3Storage
 from app.errors import ApiError, Conflict, NotFound
-from app.models import Booking, Passenger
+from app.models import Booking, Flight, Passenger
 from app.repositories.store import Bookings, Passengers
 from app.schemas import BookingData, FileInfo, Page, PassengerData
 from app.services.catalog import Catalog
@@ -59,16 +59,7 @@ class Travel:
             raise NotFound("booking")
         return booking
 
-    async def reserve(self, data: BookingData, pk: int | None = None):
-        # Блокируем рейс до проверки места. Иначе два запроса могут увидеть
-        # одно и то же кресло свободным и попытаться занять его одновременно.
-        flight = await self.catalog.flight(data.flight_id, lock=True)
-        booking = await self.booking(pk, lock=True) if pk else Booking()
-        if pk and (
-            booking.flight_id != data.flight_id
-            or booking.passenger_id != data.passenger_id
-        ):
-            raise Conflict("Для смены рейса или пассажира оформите новую бронь")
+    async def check_seat(self, flight: Flight, data: BookingData, pk: int | None):
         await self.passenger(data.passenger_id, lock=True)
         if flight.departure <= datetime.now(UTC):
             raise Conflict("Бронирование закрыто")
@@ -82,6 +73,18 @@ class Travel:
             raise Conflict("Пассажир уже забронировал место на этом рейсе")
         if conflicts:
             raise Conflict("Место уже занято")
+
+    async def reserve(self, data: BookingData, pk: int | None = None):
+        # Блокируем рейс до проверки места. Иначе два запроса могут увидеть
+        # одно и то же кресло свободным и попытаться занять его одновременно.
+        flight = await self.catalog.flight(data.flight_id, lock=True)
+        booking = await self.booking(pk, lock=True) if pk else Booking()
+        if pk and (
+            booking.flight_id != data.flight_id
+            or booking.passenger_id != data.passenger_id
+        ):
+            raise Conflict("Для смены рейса или пассажира оформите новую бронь")
+        await self.check_seat(flight, data, pk)
 
         # На старом талоне указан прежний номер кресла.
         if booking.pdf_key and booking.seat != data.seat:

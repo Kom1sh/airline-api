@@ -48,29 +48,25 @@ class AuthService:
         # После обновления старый токен больше не подходит.
         user.refresh_id = uuid4().hex
         await self.users.save(user)
-        claims = {"sub": str(user.id), "iat": now, "ver": user.version}
         return Tokens(
-            access_token=jwt.encode(
-                {
-                    **claims,
-                    "kind": "access",
-                    "exp": now + self.access,
-                    "jti": uuid4().hex,
-                },
-                self.key,
-                algorithm="HS256",
-            ),
-            refresh_token=jwt.encode(
-                {
-                    **claims,
-                    "kind": "refresh",
-                    "exp": now + self.refresh,
-                    "jti": user.refresh_id,
-                },
-                self.key,
-                algorithm="HS256",
+            access_token=self._token(user, "access", now, self.access, uuid4().hex),
+            refresh_token=self._token(
+                user, "refresh", now, self.refresh, user.refresh_id
             ),
         )
+
+    def _token(
+        self, user: User, kind: str, now: datetime, lifetime: timedelta, token_id: str
+    ) -> str:
+        claims = {
+            "sub": str(user.id),
+            "kind": kind,
+            "iat": now,
+            "exp": now + lifetime,
+            "jti": token_id,
+            "ver": user.version,
+        }
+        return jwt.encode(claims, self.key, algorithm="HS256")
 
     async def authenticate(self, token: str, *, refresh=False):
         try:

@@ -39,13 +39,19 @@ class Catalog:
 
     @staticmethod
     def describe(flight: Flight, taken: int):
-        fields = FlightData.model_validate(flight, from_attributes=True)
+        # После вылета свободные кресла уже нельзя забронировать.
+        available = (
+            flight.capacity - taken if flight.departure > datetime.now(UTC) else 0
+        )
         return FlightOut(
-            **fields.model_dump(),
             id=flight.id,
-            available=flight.capacity - taken
-            if flight.departure > datetime.now(UTC)
-            else 0,
+            number=flight.number,
+            origin_id=flight.origin_id,
+            destination_id=flight.destination_id,
+            departure=flight.departure,
+            arrival=flight.arrival,
+            capacity=flight.capacity,
+            available=available,
         )
 
     async def detail(self, pk: int):
