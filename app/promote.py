@@ -1,4 +1,4 @@
-"""Grant schedule management rights to an existing account."""
+"""Даёт зарегистрированному пользователю право менять расписание."""
 
 import argparse
 import asyncio

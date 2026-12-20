@@ -41,12 +41,23 @@ class Catalog:
     def describe(flight: Flight, taken: int):
         fields = FlightData.model_validate(flight, from_attributes=True)
         return FlightOut(
-            **fields.model_dump(), id=flight.id, available=flight.capacity - taken
+            **fields.model_dump(),
+            id=flight.id,
+            available=flight.capacity - taken
+            if flight.departure > datetime.now(UTC)
+            else 0,
         )
 
     async def detail(self, pk: int):
         flight = await self.flight(pk)
-        return self.describe(flight, len(await self.bookings.for_flight(pk)))
+        return self.describe(flight, await self.bookings.count_for_flight(pk))
+
+    async def free_seats(self, pk: int) -> list[int]:
+        flight = await self.flight(pk)
+        if flight.departure <= datetime.now(UTC):
+            return []
+        occupied = await self.bookings.occupied_seats(pk)
+        return [seat for seat in range(1, flight.capacity + 1) if seat not in occupied]
 
     async def search(self, filters: FlightSearch):
         if (
@@ -62,7 +73,7 @@ class Catalog:
 
     async def save_flight(self, data: FlightData, pk: int | None = None):
         flight = await self.flight(pk, lock=True) if pk else Flight()
-        if pk and await self.bookings.for_flight(pk):
+        if pk and await self.bookings.count_for_flight(pk):
             raise Conflict("Нельзя менять рейс с бронированиями")
         if data.departure <= datetime.now(UTC):
             raise Conflict("Вылет должен быть в будущем")

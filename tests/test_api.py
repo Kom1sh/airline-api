@@ -243,9 +243,63 @@ async def test_departed_flight(api):
 
     pk, flight = await schedule(api)
     await create(api, "/passengers", {"full_name": "Иван Петров"})
+    with patch("app.services.catalog.datetime") as clock:
+        clock.now.return_value = datetime.fromisoformat(flight["departure"])
+        assert (await api.get(f"/flights/{pk}/seats")).json() == []
+        assert (await api.get(f"/flights/{pk}")).json()["available"] == 0
     with patch("app.services.travel.datetime") as clock:
         clock.now.return_value = datetime.fromisoformat(flight["departure"])
         result = await api.post(
             "/bookings", json={"flight_id": pk, "seat": 1, "passenger_id": 1}
         )
         assert result.status_code == 409
+
+
+async def test_seat_map(api):
+    flight_id, _ = await schedule(api)
+    path = f"/flights/{flight_id}/seats"
+    assert (await api.get(path)).json() == [1, 2]
+
+    passenger_id = await create(api, "/passengers", {"full_name": "Иван Петров"})
+    data = {"flight_id": flight_id, "passenger_id": passenger_id, "seat": 1}
+    pk = await create(api, "/bookings", data)
+    assert (await api.get(path)).json() == [2]
+
+    # Если отправить тот же PUT дважды, место остаётся за тем же пассажиром.
+    for _ in range(2):
+        result = await api.put(f"/bookings/{pk}", json={**data, "seat": 2})
+        assert result.status_code == 200
+        assert (await api.get(path)).json() == [1]
+
+    assert (await api.delete(f"/bookings/{pk}")).status_code == 204
+    assert (await api.get(path)).json() == [1, 2]
+
+
+async def test_private_booking(api):
+    flight_id, _ = await schedule(api)
+    passenger_id = await create(api, "/passengers", {"full_name": "Анна Иванова"})
+    data = {"flight_id": flight_id, "passenger_id": passenger_id, "seat": 2}
+    pk = await create(api, "/bookings", data)
+
+    await register(api, "other@example.com")
+    missing = await api.get("/bookings/999")
+    other = await api.get(f"/bookings/{pk}")
+    assert missing.status_code == other.status_code == 404
+    assert missing.json()["error"] == other.json()["error"]
+    assert (await api.put(f"/bookings/{pk}", json=data)).status_code == 404
+    assert (await api.get(f"/flights/{flight_id}/seats")).json() == [1]
+
+
+async def test_search_period(api):
+    pk, flight = await schedule(api)
+    start = flight["departure"]
+    end = flight["arrival"]
+    result = await api.get(
+        "/flights", params={"departure_from": start, "departure_to": end}
+    )
+    assert [row["id"] for row in result.json()] == [pk]
+    assert (await api.get("/flights", params={"departure_to": start})).json() == []
+    result = await api.get(
+        "/flights", params={"departure_from": end, "departure_to": start}
+    )
+    assert result.status_code == 422

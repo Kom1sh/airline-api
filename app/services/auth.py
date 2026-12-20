@@ -14,9 +14,10 @@ from app.schemas import Credentials, Tokens
 
 async def hash_password(data: Credentials) -> str:
     raw = data.password.get_secret_value().encode()
-    return (
-        await to_thread.run_sync(lambda: bcrypt.hashpw(raw, bcrypt.gensalt()))
-    ).decode()
+    # bcrypt занимает процессор. Пока он работает в отдельном потоке,
+    # API может принимать другие запросы.
+    hashed = await to_thread.run_sync(bcrypt.hashpw, raw, bcrypt.gensalt())
+    return hashed.decode()
 
 
 class AuthService:
@@ -43,6 +44,8 @@ class AuthService:
 
     async def _issue(self, user: User):
         now = datetime.now(UTC)
+        # В БД хранится только id последнего refresh-токена.
+        # После обновления старый токен больше не подходит.
         user.refresh_id = uuid4().hex
         await self.users.save(user)
         claims = {"sub": str(user.id), "iat": now, "ver": user.version}
@@ -82,6 +85,7 @@ class AuthService:
             raise Unauthorized() from None
         if claims["kind"] != ("refresh" if refresh else "access"):
             raise Unauthorized()
+        # Два запроса на обновление с одним токеном должны пройти по очереди.
         user = await self.users.get(user_id, lock=refresh)
         if (
             not user
@@ -92,7 +96,8 @@ class AuthService:
         return user
 
     async def rotate(self, token: str):
-        return await self._issue(await self.authenticate(token, refresh=True))
+        user = await self.authenticate(token, refresh=True)
+        return await self._issue(user)
 
     async def update(self, user: User, data: Credentials):
         account = await self.users.get(user.id, lock=True)
@@ -100,6 +105,7 @@ class AuthService:
             raise Unauthorized()
         account.email = data.email.lower()
         account.password_hash = await hash_password(data)
+        # Токены, выданные до смены пароля или почты, перестают работать.
         account.version += 1
         account.refresh_id = None
         return await self.users.save(account)

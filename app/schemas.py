@@ -40,6 +40,7 @@ class Credentials(Input):
     @field_validator("password")
     @classmethod
     def bcrypt_limit(cls, password: SecretStr):
+        # У bcrypt лимит в байтах. Буква на кириллице в UTF-8 занимает два байта.
         if len(password.get_secret_value().encode()) > 72:
             raise ValueError("Максимум 72 байта UTF-8")
         return password

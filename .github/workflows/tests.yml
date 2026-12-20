@@ -1,0 +1,30 @@
+name: Проверка API
+on:
+  push:
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Запуск PostgreSQL, MinIO и API
+        run: |
+          make init
+          docker compose up -d --build
+          curl -fsS --retry 15 --retry-delay 2 --retry-connrefused http://127.0.0.1:8000/docs > /dev/null
+      - name: Интеграционные тесты
+        run: make test
+      - name: Логи API при ошибке
+        if: failure()
+        run: docker compose logs --tail 40 api
+      - name: Остановка контейнеров
+        if: always()
+        run: docker compose down

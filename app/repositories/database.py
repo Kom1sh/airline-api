@@ -13,5 +13,7 @@ async def init_db():
 
 
 async def get_session():
+    # Все репозитории в одном запросе используют общую транзакцию.
+    # При исключении SQLAlchemy откатит изменения целиком.
     async with sessions.begin() as session:
         yield session

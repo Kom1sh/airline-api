@@ -57,6 +57,13 @@ async def flight(pk: Id, service: Schedule):
     return await service.detail(pk)
 
 
+@router.get(
+    "/flights/{pk}/seats", response_model=list[int], summary="Свободные места на рейсе"
+)
+async def free_seats(pk: Id, service: Schedule):
+    return await service.free_seats(pk)
+
+
 @router.get("/flights/{pk}/weather", response_model=Weather)
 async def destination_weather(pk: Id, service: Schedule, provider: Forecast):
     return await service.weather(pk, provider)

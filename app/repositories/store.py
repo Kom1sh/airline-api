@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Generic, TypeVar
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Airport, Base, Booking, Flight, Passenger, User
@@ -23,6 +23,7 @@ class Repository(Generic[T]):
 
     async def save(self, item: T) -> T:
         self.db.add(item)
+        # После flush уже есть id. Транзакция закроется в конце запроса.
         await self.db.flush()
         return item
 
@@ -59,6 +60,7 @@ class Flights(Repository[Flight]):
     model = Flight
 
     async def search(self, filters: FlightSearch, now: datetime):
+        # LEFT JOIN оставляет в выдаче и те рейсы, на которые ещё никто не записался.
         counts = (
             select(Booking.flight_id, func.count().label("taken"))
             .group_by(Booking.flight_id)
@@ -105,10 +107,35 @@ class Bookings(Repository[Booking]):
             query = query.where(Booking.flight_id == flight_id)
         return await self._list(query, page)
 
-    async def for_flight(self, flight_id: int):
-        return (
-            await self.db.scalars(select(Booking).where(Booking.flight_id == flight_id))
-        ).all()
+    async def for_owner(self, pk: int, owner: int, *, lock=False):
+        query = (
+            select(Booking)
+            .join(Passenger)
+            .where(Booking.id == pk, Passenger.user_id == owner)
+        )
+        if lock:
+            query = query.with_for_update(of=Booking)
+        return await self.db.scalar(query)
+
+    async def count_for_flight(self, flight_id: int) -> int:
+        query = select(func.count(Booking.id)).where(Booking.flight_id == flight_id)
+        return await self.db.scalar(query)
+
+    async def occupied_seats(self, flight_id: int) -> set[int]:
+        query = select(Booking.seat).where(Booking.flight_id == flight_id)
+        return set(await self.db.scalars(query))
+
+    async def conflicts(
+        self, flight_id: int, passenger_id: int, seat: int, exclude_id: int | None
+    ):
+        # Совпасть могут максимум две записи — по месту и по пассажиру.
+        query = select(Booking).where(
+            Booking.flight_id == flight_id,
+            or_(Booking.passenger_id == passenger_id, Booking.seat == seat),
+        )
+        if exclude_id is not None:
+            query = query.where(Booking.id != exclude_id)
+        return (await self.db.scalars(query)).all()
 
     async def has_passenger(self, passenger_id: int):
         return (

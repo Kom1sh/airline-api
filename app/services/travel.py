@@ -53,33 +53,37 @@ class Travel:
         return await self.bookings.list(page, self.owner, flight_id)
 
     async def booking(self, pk: int, *, lock=False):
-        booking = await self.bookings.get(pk, lock=lock)
+        # Для чужой и несуществующей брони возвращаем одинаковый ответ.
+        booking = await self.bookings.for_owner(pk, self.owner, lock=lock)
         if not booking:
             raise NotFound("booking")
-        await self.passenger(booking.passenger_id)
         return booking
 
     async def reserve(self, data: BookingData, pk: int | None = None):
-        # Serialize reservations for this flight, including changes to capacity.
+        # Блокируем рейс до проверки места. Иначе два запроса могут увидеть
+        # одно и то же кресло свободным и попытаться занять его одновременно.
         flight = await self.catalog.flight(data.flight_id, lock=True)
         booking = await self.booking(pk, lock=True) if pk else Booking()
-        if pk and (booking.flight_id, booking.passenger_id) != (
-            data.flight_id,
-            data.passenger_id,
+        if pk and (
+            booking.flight_id != data.flight_id
+            or booking.passenger_id != data.passenger_id
         ):
             raise Conflict("Для смены рейса или пассажира оформите новую бронь")
         await self.passenger(data.passenger_id, lock=True)
         if flight.departure <= datetime.now(UTC):
-            raise Conflict("Регистрация на рейс закрыта")
+            raise Conflict("Бронирование закрыто")
         if data.seat > flight.capacity:
             raise Conflict("Такого места в самолёте нет")
-        for other in await self.bookings.for_flight(flight.id):
-            if other.id == pk:
-                continue
-            if other.passenger_id == data.passenger_id:
-                raise Conflict("Пассажир уже зарегистрирован на рейс")
-            if other.seat == data.seat:
-                raise Conflict("Место уже занято")
+        # При смене места текущая бронь не должна конфликтовать сама с собой.
+        conflicts = await self.bookings.conflicts(
+            flight.id, data.passenger_id, data.seat, exclude_id=pk
+        )
+        if any(other.passenger_id == data.passenger_id for other in conflicts):
+            raise Conflict("Пассажир уже забронировал место на этом рейсе")
+        if conflicts:
+            raise Conflict("Место уже занято")
+
+        # На старом талоне указан прежний номер кресла.
         if booking.pdf_key and booking.seat != data.seat:
             await self.storage.remove(booking.pdf_key)
             booking.pdf_key = None
@@ -96,6 +100,7 @@ class Travel:
 
     async def upload(self, pk: int, file: UploadFile):
         booking = await self.booking(pk, lock=True)
+        # Дополнительный байт отличает файл ровно на 5 МиБ от файла больше лимита.
         data = await file.read(PDF_LIMIT + 1)
         if len(data) > PDF_LIMIT:
             raise ApiError(413, "file_too_large", "Лимит файла 5 МиБ")

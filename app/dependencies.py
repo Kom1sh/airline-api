@@ -16,6 +16,7 @@ from app.services.auth import AuthService
 from app.services.catalog import Catalog
 from app.services.travel import Travel
 
+# scope="function" завершает транзакцию до отправки ответа клиенту.
 DB = Annotated[AsyncSession, Depends(get_session, scope="function")]
 Config = Annotated[Settings, Depends(settings)]
 

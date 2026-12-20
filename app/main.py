@@ -76,6 +76,7 @@ async def http_error(request: Request, exc: HTTPException):
 
 @app.exception_handler(RequestValidationError)
 async def validation_error(request: Request, exc: RequestValidationError):
+    # В input может быть пароль. Клиенту возвращаем только поле и причину ошибки.
     fields = [
         {"field": ".".join(map(str, e["loc"])), "message": e["msg"]}
         for e in exc.errors()
@@ -89,7 +90,7 @@ async def request_log(request: Request, call_next):
     start = perf_counter()
     try:
         response = await call_next(request)
-    except Exception as exc:  # noqa: BLE001 - final HTTP error boundary
+    except Exception as exc:  # noqa: BLE001 - последний обработчик для непредвиденных ошибок
         logger.error(
             "request_id=%s exception=%s", request.state.request_id, type(exc).__name__
         )
